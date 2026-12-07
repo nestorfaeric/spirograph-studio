@@ -471,8 +471,10 @@
             return (plateRadius * 0.85) / state.ringTeeth;
         }
 
-        // Drawing
-        function drawPoint(x, y, color) {
+        // Drawing — ligne continue : on relie le point précédent au point courant.
+        let lastPoint = null; // { x, y } en coordonnées courbe, ou null
+
+        function drawSegment(x, y, color) {
             const plate = document.querySelector('.paper-plate');
             const rect = plate.getBoundingClientRect();
             const centerX = rect.width / 2;
@@ -483,10 +485,31 @@
             const canvasY = centerY + y * scale;
 
             artCtx.globalCompositeOperation = 'multiply';
-            artCtx.fillStyle = color;
-            artCtx.beginPath();
-            artCtx.arc(canvasX, canvasY, 1.5, 0, Math.PI * 2);
-            artCtx.fill();
+            artCtx.strokeStyle = color;
+            artCtx.lineWidth = 1.5;
+            artCtx.lineCap = 'round';
+            artCtx.lineJoin = 'round';
+
+            if (lastPoint) {
+                const prevX = centerX + lastPoint.x * scale;
+                const prevY = centerY + lastPoint.y * scale;
+                artCtx.beginPath();
+                artCtx.moveTo(prevX, prevY);
+                artCtx.lineTo(canvasX, canvasY);
+                artCtx.stroke();
+            } else {
+                // Premier point : on trace juste un petit segment pour amorcer.
+                artCtx.beginPath();
+                artCtx.moveTo(canvasX, canvasY);
+                artCtx.lineTo(canvasX + 0.1, canvasY + 0.1);
+                artCtx.stroke();
+            }
+
+            lastPoint = { x, y };
+        }
+
+        function resetSegment() {
+            lastPoint = null;
         }
 
         function drawOverlay() {
@@ -568,9 +591,10 @@
         function drawFullCurve() {
             const maxT = getMaxT();
             const step = 0.015;
+            resetSegment();
             for (let t = 0; t <= maxT; t += step) {
                 const p = hypotrochoid(t, state.ringTeeth, state.wheelTeeth, state.penHole * state.wheelTeeth);
-                drawPoint(p.x, p.y, state.currentColor);
+                drawSegment(p.x, p.y, state.currentColor);
                 state.currentLayer.push({ x: p.x, y: p.y, color: state.currentColor });
             }
             state.t = maxT;
@@ -589,7 +613,7 @@
                     state.t += step;
 
                     const point = hypotrochoid(state.t, state.ringTeeth, state.wheelTeeth, state.penHole * state.wheelTeeth);
-                    drawPoint(point.x, point.y, state.currentColor);
+                    drawSegment(point.x, point.y, state.currentColor);
 
                     state.currentLayer.push({ x: point.x, y: point.y, color: state.currentColor });
                     updateProgress();
@@ -615,15 +639,20 @@
 
         function renderLayers() {
             artCtx.clearRect(0, 0, artCanvas.width, artCanvas.height);
+            // Couches enregistrées : chaque couche est tracée en ligne continue,
+            // et on réinitialise le point de départ entre deux couches pour
+            // éviter qu'elles ne se relient entre elles.
             state.layers.forEach(layer => {
+                resetSegment();
                 layer.forEach(point => {
-                    drawPoint(point.x, point.y, point.color);
+                    drawSegment(point.x, point.y, point.color);
                 });
             });
-            // Redessine aussi la couche courante si elle existe
+            // Couche courante
+            resetSegment();
             if (state.currentLayer.length > 0) {
                 state.currentLayer.forEach(point => {
-                    drawPoint(point.x, point.y, point.color || state.currentColor);
+                    drawSegment(point.x, point.y, point.color || state.currentColor);
                 });
             }
         }
@@ -634,6 +663,7 @@
             document.getElementById('ringValue').textContent = state.ringTeeth;
             state.t = 0;
             state.currentLayer = [];
+            resetSegment();
             updateCurveParams();
         });
 
@@ -642,6 +672,7 @@
             document.getElementById('wheelValue').textContent = state.wheelTeeth;
             state.t = 0;
             state.currentLayer = [];
+            resetSegment();
             updateCurveParams();
         });
 
@@ -650,6 +681,7 @@
             document.getElementById('penValue').textContent = state.penHole.toFixed(2);
             state.t = 0;
             state.currentLayer = [];
+            resetSegment();
             updateCurveParams();
         });
 
@@ -707,6 +739,7 @@
             
             state.t = 0;
             state.currentLayer = [];
+            resetSegment();
             updateCurveParams();
         });
 
@@ -714,6 +747,7 @@
             state.layers = [];
             state.currentLayer = [];
             state.t = 0;
+            resetSegment();
             artCtx.clearRect(0, 0, artCanvas.width, artCanvas.height);
             updateProgress();
         });
